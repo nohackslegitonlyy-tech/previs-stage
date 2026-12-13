@@ -95,12 +95,14 @@ async function startGyro(){ try{ if(typeof DeviceOrientationEvent!=='undefined'&
 function stopGyro(){ if(cam.gq){ tmpE.setFromQuaternion(new THREE.Quaternion().setFromAxisAngle(YA,cam.gyOff).multiply(cam.gq),'YXZ'); cam.yaw=cam.yawT=tmpE.y; cam.pitch=cam.pitchT=tmpE.x; } cam.gq=null; cam.gs=null; st.ctl='touch'; }
 
 /* ---------- AR (WebXR, Android Chrome) ---------- */
-let xrSess=null, arSupported=false; if(navigator.xr&&navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(v=>{arSupported=v;}).catch(()=>{});
-async function startAR(){ try{ xrSess=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('#ui')}}); }catch(e){ toast('AR could not start here. Use the standalone link in Chrome on Android.'); return false; }
+let xrSess=null, arSupported=false, walkS=1; const WALKS=[1,2,3,5,6,8,12,16]; if(navigator.xr&&navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(v=>{arSupported=v;}).catch(()=>{});
+async function startAR(){ try{ xrSess=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local-floor'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('#ui')}}); }catch(e){ toast('Walk mode could not start. It needs Chrome on Android with Google Play Services for AR installed.',5000); return false; }
   renderer.xr.enabled=true; renderer.xr.setReferenceSpaceType('local-floor'); await renderer.xr.setSession(xrSess);
-  const S=SHOTS[st.shot].ar; rig.scale.setScalar(S); rig.quaternion.setFromAxisAngle(YA,cam.yaw); rig.position.copy(cam.pos).add(new THREE.Vector3(0,-1.4*S,0));
-  st.ctl='ar'; xrSess.addEventListener('end',()=>{ const xc=renderer.xr.getCamera(); xc.matrixWorld.decompose(cam.pos,tmpQ,tmpV); tmpE.setFromQuaternion(tmpQ,'YXZ'); cam.yaw=cam.yawT=tmpE.y; cam.pitch=cam.pitchT=tmpE.x; renderer.xr.enabled=false; xrSess=null; rig.position.set(0,0,0); rig.quaternion.identity(); rig.scale.setScalar(1); st.ctl='touch'; renderMode(); layout(); });
+  const S=walkS=SHOTS[st.shot].ar; rig.scale.setScalar(S); rig.quaternion.setFromAxisAngle(YA,cam.yaw); rig.position.copy(cam.pos).add(new THREE.Vector3(0,-1.4*S,0));
+  st.ctl='ar'; const wb=$('#bWalk'); if(wb){ wb.style.display=''; wb.textContent='Walk '+walkS+'×'; } toast('Walk mode: step around to move the camera. 1 m in your room = '+walkS+' m in the set. Stick still flies.',5000);
+  xrSess.addEventListener('end',()=>{ const wb=$('#bWalk'); if(wb) wb.style.display='none'; const xc=renderer.xr.getCamera(); xc.matrixWorld.decompose(cam.pos,tmpQ,tmpV); tmpE.setFromQuaternion(tmpQ,'YXZ'); cam.yaw=cam.yawT=tmpE.y; cam.pitch=cam.pitchT=tmpE.x; renderer.xr.enabled=false; xrSess=null; rig.position.set(0,0,0); rig.quaternion.identity(); rig.scale.setScalar(1); st.ctl='touch'; renderMode(); layout(); });
   return true; }
+function setWalkScale(S){ walkS=S; if(!xrSess) return; const xc=renderer.xr.getCamera(); const wp=new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld); rig.updateMatrixWorld(); const loc=rig.worldToLocal(wp.clone()); rig.scale.setScalar(S); rig.updateMatrixWorld(); const now=rig.localToWorld(loc.clone()); rig.position.add(wp.sub(now)); }
 function moveRigAR(dt){ const s=SHOTS[st.shot].speed*st.spd*dt; const f=-joy.y, r=joy.x, u=upHeld; if(!f&&!r&&!u) return; tmpE.setFromQuaternion(rig.quaternion,'YXZ'); const yaw=tmpE.y; rig.position.x+=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*s; rig.position.z+=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*s; rig.position.y+=u*s*.7; }
 
 /* ---------- recording ---------- */
@@ -110,3 +112,4 @@ function finishRec(early){ const r=st.rec; st.rec=null; st.mode='stage'; $('#rec
   const n=takes.filter(t=>t.shot===st.shot).length+1; const tk={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),shot:st.shot,name:SHOTS[st.shot].name+' take '+n,created:Date.now(),asp:st.asp,frames:r.frames};
   takes.push(tk); if(!cutPick[st.shot]) cutPick[st.shot]=tk.id; persist(); dbSave(tk); dbCut(); renderTakes(); toast((early?'Stopped. ':'')+'Saved '+tk.name+'. Open Takes to watch or render it.'); st.rt=0; }
 function recordFrame(c){ const r=st.rec; const R=v=>Math.round(v*1e4)/1e4; r.frames.push([R(st.rt),R(c.p.x),R(c.p.y),R(c.p.z),R(c.q.x),R(c.q.y),R(c.q.z),R(c.q.w),R(c.fov)]); }
+
