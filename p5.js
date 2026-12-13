@@ -1,4 +1,3 @@
-
 /* ---------- playback of takes, the cut, and video render ---------- */
 function toStage(){ st.mode='stage'; st.take=null; renderScrub(); $('#frame').classList.remove('rec'); }
 function viewTake(tk){ closeDrawer(); setShot(tk.shot); st.mode='take'; st.take=tk; st.rt=0; st.playing=true; renderScrub(); toast('Watching '+tk.name+'. Tap Reset to go back to free camera.'); }
@@ -37,7 +36,7 @@ function tick(dt){
   if(st.ctl==='ar') moveRigAR(dt); else moveCam(dt);
   let si=st.shot, rt=st.rt; if(st.mode==='cut'){ [si,rt]=cutLocate(st.cutT); setCutShot(si); }
   const s=SHOTS[si]; s.update(s.map(rt),rt);
-  if(st.ctl==='ar'&&renderer.xr.isPresenting){ renderer.render(scene,camera); if(st.mode==='rec'){ const xc=renderer.xr.getCamera(); const p=new THREE.Vector3(), q=new THREE.Quaternion(); xc.matrixWorld.decompose(p,q,tmpV); recordFrame({p,q,fov:mmToFov(cam.mm)}); } }
+  if(st.ctl==='ar'&&renderer.xr.isPresenting){ renderer.render(scene,camera); if(st.mode==='rec'){ const xc=renderer.xr.getCamera(); const p=new THREE.Vector3(), q=new THREE.Quaternion(); xc.matrixWorld.decompose(p,q,tmpV); const pm=(xc.cameras&&xc.cameras[0]?xc.cameras[0]:xc).projectionMatrix; const fv=2*Math.atan(1/pm.elements[5]); recordFrame({p,q,fov:2*Math.atan(Math.tan(fv/2)*frameH/Hh)/D2R}); } }
   else { let c; if(st.mode==='take') c=takePose(st.take,rt); else if(st.mode==='cut') c=cutCamPose(si,rt); else c=userCamPose();
     // keep the frame guide WYSIWYG: widen the screen fov so the guide shows exactly the recorded vertical fov
     const fovScreen=2*Math.atan(Math.tan(c.fov*D2R/2)*Hh/frameH)/D2R; const off=((st.fy+frameH/2)-Hh/2)/Hh*2; camera.position.copy(c.p); camera.quaternion.copy(c.q); camera.fov=fovScreen; camera.aspect=W/Hh; camera.updateProjectionMatrix();
@@ -69,9 +68,10 @@ $('#bReset').onclick=()=>{ if(st.mode==='take'||st.mode==='cut'){ toStage(); set
 $('#rec').onclick=recPress;
 const SHK=['off','light','heavy']; $('#bShake').onclick=()=>{ cam.shake=(cam.shake+1)%3; $('#bShake').textContent='Hand: '+SHK[cam.shake]; toast(cam.shake?'Handheld shake '+SHK[cam.shake]+'. It is baked into your takes.':'Locked-off camera'); };
 const ASPS=Object.keys(ASP); $('#bAsp').onclick=()=>{ st.asp=ASPS[(ASPS.indexOf(st.asp)+1)%ASPS.length]; $('#bAsp').textContent=st.asp; layout(); };
-function renderMode(){ $('#bMode').textContent={touch:'Touch',gyro:'Gyro',ar:'AR'}[st.ctl]; }
-$('#bMode').onclick=async()=>{ if(st.ctl==='touch'){ if(await startGyro()){ toast('Gyro on. Point the phone to look. Drag to pan. Tap again for AR.'); } }
-  else if(st.ctl==='gyro'){ stopGyro(); if(arSupported){ await startAR(); } else toast('AR is not available here. Back to touch.'); }
+function renderMode(){ $('#bMode').textContent={touch:'Touch',gyro:'Gyro',ar:'Walk'}[st.ctl]; }
+{ const b=document.createElement('button'); b.id='bWalk'; b.style.display='none'; b.title='Walk scale'; document.querySelectorAll('#right .row')[1].appendChild(b); b.onclick=()=>{ setWalkScale(WALKS[(WALKS.indexOf(walkS)+1)%WALKS.length]); b.textContent='Walk '+walkS+'×'; toast('1 m in your room = '+walkS+' m in the set'); }; }
+$('#bMode').onclick=async()=>{ if(st.ctl==='touch'){ if(await startGyro()){ toast('Gyro on. Point the phone to look. Drag to pan. Tap again for Walk mode, where stepping moves you.',4000); } }
+  else if(st.ctl==='gyro'){ stopGyro(); if(arSupported){ await startAR(); } else toast(navigator.xr?'Walk mode needs Google Play Services for AR (free on the Play Store) in Chrome on Android. Back to touch.':'Walk mode needs Chrome on Android. Back to touch.',5000); }
   else if(st.ctl==='ar'&&xrSess){ xrSess.end(); } renderMode(); };
 $('#bHelp').onclick=()=>$('#help').classList.add('open'); $('#help').addEventListener('click',e=>{ if(e.target.id==='help') $('#hClose').click(); }); $('#hX').onclick=()=>$('#hClose').click(); $('#hClose').onclick=()=>{ $('#help').classList.remove('open'); try{localStorage.setItem(LS+'_help','1');}catch(e){} };
 const drawer=$('#drawer'); function closeDrawer(){ drawer.classList.remove('open'); }
